@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#05060f">
+<meta name="description" content="Hand Drawing: draw in the air with the index finger of one hand. Your camera's pictures never leave the page.">
+<title>Hand Drawing</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+  :root { --void: #05060f; --light: #d6ebff; --faint: #8fa2c8; --glow: #5ee6ff; --red: #ff8073; }
+  html, body { margin: 0; height: 100%; background: var(--void); color: var(--light); overflow: hidden; overscroll-behavior: none; }
+  body { font: 500 16px ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  canvas#handdraw { position: fixed; inset: 0; width: 100vw; height: 100dvh; display: block; touch-action: none; outline: none; cursor: crosshair; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; box-sizing: border-box;
+    padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    background: radial-gradient(ellipse at 50% 46%, #0d1230 0%, var(--void) 70%); text-align: center; transition: opacity .5s ease; z-index: 2; }
+  .screen.gone { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .5s ease, visibility 0s .5s; }
+  .screen.hidden { display: none; }
+  .title { width: min(112px, 30vw); height: auto; }
+  h1 { margin: 0; font-size: clamp(22px, 5vw, 30px); font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--glow); text-shadow: 0 0 18px rgba(94, 230, 255, .45); }
+  p { margin: 0; max-width: 34em; line-height: 1.55; color: var(--faint); user-select: text; -webkit-user-select: text; }
+  p b { color: var(--light); }
+  /* Loading: a line of light drawn across as the app arrives */
+  .bar { width: min(300px, 70vw); height: 3px; background: rgba(143, 162, 200, .2); border-radius: 2px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--glow); box-shadow: 0 0 10px var(--glow); transition: width .25s ease; }
+  .status { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--faint); }
+  .private { font-size: 13px; }
+  .again { color: var(--void); background: var(--glow); text-decoration: none; padding: 12px 18px; border-radius: 4px; font-weight: 700; letter-spacing: .08em; }
+  .err { font: 500 13px ui-monospace, monospace; color: var(--red); white-space: pre-wrap; max-width: min(90vw, 900px); max-height: 40vh; overflow: auto; text-align: left; padding: 12px 14px; border: 1.5px dashed var(--red); user-select: text; -webkit-user-select: text; }
+  .help { max-width: 34em; text-align: left; padding: 12px 16px; border: 1.5px dashed var(--faint); font-size: 14px; line-height: 1.5; color: var(--faint); }
+  .help.hidden { display: none; }
+  .help ol { margin: 6px 0 0; padding-left: 20px; }
+  code { font: 600 13px ui-monospace, monospace; color: var(--light); }
+  @media (prefers-reduced-motion: reduce) { .screen, .screen.gone, .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="handdraw" tabindex="0" aria-label="Hand Drawing: the page you draw on"></canvas>
+
+<div class="screen" id="loading" role="status" aria-live="polite">
+  <img class="title" src="favicon.svg" alt="">
+  <h1>Hand Drawing</h1>
+  <p>Draw in the air with the index finger of one hand.</p>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="status" id="status">Loading…</div>
+  <p class="private">Your camera's pictures stay in this page's memory. Nothing is stored, uploaded or sent, and the page loads nothing from other sites.</p>
+</div>
+
+<div class="screen hidden" id="unsupported">
+  <h1>This browser can't open Hand Drawing</h1>
+  <p>Hand Drawing draws with <b>WebGPU</b>, which this browser doesn't offer. It works in a current <b>Chrome</b> or <b>Edge</b> on a desktop computer, and in other browsers that have WebGPU switched on.</p>
+  <div class="help hidden" id="linux-help"></div>
+  <p id="why" style="font-size:13px"></p>
+</div>
+
+<div class="screen hidden" id="failed">
+  <h1>Hand Drawing could not start</h1>
+  <p>Something went wrong while starting. Starting again usually helps.</p>
+  <a class="again" href="." id="again">Try again</a>
+  <div class="err" id="errtext"></div>
+</div>
+
+<noscript><div class="screen"><h1>Hand Drawing</h1><p>This page is an app: it needs JavaScript and WebGPU to run.</p></div></noscript>
+
+<script type="module">
+  // `cargo xtask web` writes the build's id and the size of the app here: a browser fetches the new app after each
+  // build, and the line across the loading screen knows how far it has got
+  const BUILD = '9adf0a980c', SIZE = Number('16023388') || 0;
+  window.__handdraw_build = BUILD;
+  // Everything is fetched from beside this page, wherever it is served from: nothing from the server's root,
+  // nothing from another site
+  const GLUE = new URL(`./pkg/handdraw.js?v=${BUILD}`, location.href).href;
+  // (the worker the tracking runs in loads the same glue: it is told where)
+  window.__handdraw_glue = GLUE;
+  const $ = id => document.getElementById(id);
+  const show = id => { for (const s of ['loading', 'unsupported', 'failed']) $(s).classList.toggle('hidden', s !== id); };
+  const setProgress = k => { $('bar').style.width = `${Math.max(0, Math.min(1, k)) * 100}%`; };
+  const fail = e => { console.error(e); $('errtext').textContent = String(e && e.message || e); show('failed'); };
+  $('again').addEventListener('click', e => { e.preventDefault(); location.reload(); });
+  const LINUX = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  // On Linux, browsers keep WebGPU switched off for now: say how to switch it on
+  const linuxHelp = () => `<b>On Linux</b>, WebGPU is still switched off by default. In Chrome, Chromium, Brave or Edge:
+    <ol><li>Open <code>chrome://flags</code> and set <b>Unsafe WebGPU Support</b> to Enabled,</li>
+    <li><b>Vulkan</b> to Enabled,</li><li><b>Preferred Ozone platform</b> to X11,</li><li>then relaunch the browser.</li></ol>`;
+
+  // WebGPU or nothing: there is no WebGL version of the app to fall back to
+  async function hasWebGPU() {
+    if (!navigator.gpu) return 'This browser has no WebGPU.';
+    try { const a = await navigator.gpu.requestAdapter(); return a ? null : 'WebGPU is present but found no usable graphics adapter.'; }
+    catch (e) { return 'WebGPU could not start: ' + e.message; }
+  }
+
+  // Download the app with progress (the line is drawn as the bytes arrive)
+  async function fetchWasm(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Could not download the app (${res.status})`);
+    const total = SIZE || +res.headers.get('content-length') || 0, reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      parts.push(value); got += value.length;
+      setProgress(total ? Math.min(0.92, got / total * 0.92) : Math.min(0.9, got / 12e6));
+    }
+    return new Response(new Blob(parts), { headers: { 'Content-Type': 'application/wasm' } });
+  }
+
+  (async () => {
+    const why = await hasWebGPU();
+    if (why) {
+      $('why').textContent = why;
+      if (LINUX) { $('linux-help').innerHTML = linuxHelp(); $('linux-help').classList.remove('hidden'); }
+      show('unsupported'); return;
+    }
+    try {
+      // The app says when its first frame is up, or that it could not start
+      addEventListener('handdraw-error', e => fail(e.detail));
+      addEventListener('handdraw-ready', () => {
+        setProgress(1); $('status').textContent = 'Ready';
+        setTimeout(() => $('loading').classList.add('gone'), 200);
+        $('handdraw').focus();
+      }, { once: true });
+      const [app, wasm] = await Promise.all([import(GLUE), fetchWasm(new URL(`./pkg/handdraw_bg.wasm?v=${BUILD}`, location.href).href)]);
+      // (the checks that drive the page from outside ask the app what it holds through this)
+      window.__handdraw = app;
+      $('status').textContent = 'Starting…';
+      await app.default({ module_or_path: wasm });
+    } catch (e) { fail(e); }
+  })();
+</script>
+</body>
+</html>

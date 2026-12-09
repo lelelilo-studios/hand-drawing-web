@@ -1,0 +1,12 @@
+The model file in this folder is Google's MediaPipe hand landmarker, unchanged, under the Apache License 2.0
+(see LICENSE beside this file, or https://www.apache.org/licenses/LICENSE-2.0). Copyright The MediaPipe Authors.
+
+hand_landmarker.task
+    https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
+    sha256 fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1
+    Holds hand_detector.tflite (palms) and hand_landmarks_detector.tflite (21 landmarks of a hand).
+
+Model card: https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker
+
+It is built into the page's WebAssembly file as it is, and run there by tract (https://github.com/sonos/tract,
+MIT or Apache-2.0). This notice and the licence go with every copy of the page.
